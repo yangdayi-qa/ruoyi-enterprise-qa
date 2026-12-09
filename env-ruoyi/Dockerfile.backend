@@ -1,0 +1,16 @@
+# 第 1 阶段：Maven + JDK 17 编译打包
+FROM maven:3.9-eclipse-temurin-17 AS builder
+WORKDIR /build
+COPY maven-settings.xml /root/.m2/settings.xml
+COPY . .
+RUN mvn clean package -DskipTests
+
+# 第 2 阶段：精简 JRE 17 运行（补字体防止图形验证码报错）
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /build/ruoyi-admin/target/ruoyi-admin.jar app.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

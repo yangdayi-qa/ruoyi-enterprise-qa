@@ -1,0 +1,40 @@
+services:
+  ruoyi-mysql:
+    image: mysql:8.0
+    container_name: ruoyi-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=password
+      - MYSQL_DATABASE=ry-vue
+      - TZ=Asia/Shanghai
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./sql:/docker-entrypoint-initdb.d:ro
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+
+  ruoyi-redis:
+    image: redis:7-alpine
+    container_name: ruoyi-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+
+  ruoyi-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: ruoyi-backend:v1
+    container_name: ruoyi-backend
+    ports:
+      - "8080:8080"
+    depends_on:
+      - ruoyi-mysql
+      - ruoyi-redis
+    environment:
+      - TZ=Asia/Shanghai
+      - SPRING_DATA_REDIS_HOST=ruoyi-redis
+      - SPRING_DATASOURCE_DRUID_MASTER_URL=jdbc:mysql://ruoyi-mysql:3306/ry-vue?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8
+
+volumes:
+  mysql_data:
