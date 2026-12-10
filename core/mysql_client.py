@@ -1,3 +1,4 @@
+import os
 from typing import Any, List, Optional, Tuple
 import pymysql
 from pymysql.cursors import DictCursor
@@ -8,19 +9,19 @@ class MySQLClient:
 
     def __init__(
         self,
-        host: str = "127.0.0.1",
-        port: int = 3306,
-        user: str = "root",
-        password: str = "password",
-        database: str = "ry-vue",
+        host: Optional[str] = None,
+        port: Optional[int] = None,
+        user: Optional[str] = None,
+        password: Optional[str] = None,
+        database: Optional[str] = None,
         charset: str = "utf8mb4",
     ):
         self._config = {
-            "host": host,
-            "port": port,
-            "user": user,
-            "password": password,
-            "database": database,
+            "host": host or os.getenv("MYSQL_HOST", "127.0.0.1"),
+            "port": int(port or os.getenv("MYSQL_PORT", "3306")),
+            "user": user or os.getenv("MYSQL_USER", "root"),
+            "password": password or os.getenv("MYSQL_PASSWORD", "password"),
+            "database": database or os.getenv("MYSQL_DATABASE", "ry-vue"),
             "charset": charset,
             "cursorclass": DictCursor,  # 查询结果直接返回字典，例如 {"user_id": 1, "user_name": "admin"}
         }

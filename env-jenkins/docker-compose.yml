@@ -1,0 +1,19 @@
+services:
+  jenkins:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ruoyi-jenkins-qa:v1
+    container_name: ruoyi-jenkins
+    ports:
+      - "8090:8080"   # 避开若依后端占用的 8080 端口，浏览器访问 http://localhost:8090
+      - "50000:50000"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - TZ=Asia/Shanghai
+
+volumes:
+  jenkins_home:

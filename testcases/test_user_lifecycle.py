@@ -1,8 +1,10 @@
+import pytest
 from core.api_client import RuoyiClient
 from core.mysql_client import MySQLClient
 from utils.data_factory import build_user_payload
 
-
+@pytest.mark.smoke
+@pytest.mark.crud
 def test_user_crud_lifecycle_with_db_check(
     admin_client: RuoyiClient,
     db: MySQLClient,

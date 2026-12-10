@@ -26,7 +26,7 @@ def ry_client() -> RuoyiClient:
 
 
 @pytest.fixture(scope="session")
-def low_perm_client(admin_client: RuoyiClient, db: MySQLClient):
+def low_perm_client(admin_client: RuoyiClient, db: MySQLClient, worker_id: str):
     """
     零菜单权限测试账号夹具（用于验证 Spring Security @PreAuthorize 的 403 垂直越权拦截）：
     1. 前置防御清理 + 由 admin 创建一个不挂任何角色的测试账号 auto_qa_noperm
@@ -35,6 +35,7 @@ def low_perm_client(admin_client: RuoyiClient, db: MySQLClient):
     """
     username = "auto_qa_noperm"
     password = "Test@123456"
+    username = f"auto_qa_noperm_{worker_id}"
 
     # 前置防御性清理：防止上次中途中断残留同名账号导致创建冲突
     db.execute("DELETE FROM sys_user WHERE user_name = %s", (username,))
@@ -77,4 +78,35 @@ def cleanup_users(db: MySQLClient):
             "SELECT user_id FROM sys_user WHERE user_name = %s", (username,)
         )
         assert leftover is None, f"后置清理失败，测试账号残留: {username}"
+
+
+FRONTEND_URL = "http://localhost:5173"
+
+
+@pytest.fixture(scope="function")
+def admin_page(admin_client: RuoyiClient):
+    """
+    UI + API 混合提速核心夹具：
+    直接复用 admin_client 通过 API + Redis 拿到的 JWT，注入到若依前端 Cookie（Admin-Token），
+    彻底跳过登录页面与图形验证码，直接进入后台业务页面！
+    """
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context()
+        context.add_cookies(
+            [
+                {
+                    "name": "Admin-Token",
+                    "value": admin_client.token,
+                    "url": FRONTEND_URL,
+                }
+            ]
+        )
+        page = context.new_page()
+        page.set_default_timeout(15000)  # 给 Vite 首次编译留足余量，全程无需 time.sleep
+        yield page
+        context.close()
+        browser.close()
 

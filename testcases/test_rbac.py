@@ -1,3 +1,5 @@
+import pytest
+pytestmark = pytest.mark.rbac
 from core.api_client import RuoyiClient
 from core.mysql_client import MySQLClient
 

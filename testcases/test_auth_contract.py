@@ -1,9 +1,11 @@
+import os
+import pytest
 import requests
 from jsonschema import validate
 from core.redis_client import RedisClient
 from schemas.auth_schema import LOGIN_SCHEMA, GET_INFO_SCHEMA
 
-BASE_URL = "http://127.0.0.1:8080"
+BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:8080")
 
 
 def _login_and_get_token(username: str, password: str) -> dict:
@@ -27,7 +29,7 @@ def _login_and_get_token(username: str, password: str) -> dict:
     )
     return login_resp.json()
 
-
+@pytest.mark.smoke
 def test_admin_login_contract():
     """契约校验：admin 带 Redis 验证码登录成功，响应结构完全符合 LOGIN_SCHEMA"""
     body = _login_and_get_token("admin", "admin123")
