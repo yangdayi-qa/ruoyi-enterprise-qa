@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from playwright.sync_api import Page, expect
 from core.api_client import RuoyiClient
@@ -5,7 +7,7 @@ from utils.data_factory import build_user_payload
 
 pytestmark = pytest.mark.ui
 
-USER_PAGE_URL = "http://localhost:5173/system/user"
+USER_PAGE_URL = f"{os.getenv('FRONTEND_URL', 'http://localhost').rstrip('/')}/system/user"
 
 
 def test_ui_bypass_login_via_cookie_injection(admin_page: Page):

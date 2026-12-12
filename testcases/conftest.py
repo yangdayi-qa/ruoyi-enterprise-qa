@@ -1,7 +1,40 @@
+import os
+from pathlib import Path
+
+import allure
 import pytest
 from core.api_client import RuoyiClient
 from core.mysql_client import MySQLClient
 from core.redis_client import RedisClient
+
+TRACES_DIR = Path(__file__).resolve().parent.parent / "traces"
+
+
+@pytest.hookimpl(tryfirst=True, hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """记录用例执行阶段结果，供 UI 夹具判定是否需要附加失败截图与 Trace 回放包"""
+    outcome = yield
+    rep = outcome.get_result()
+    setattr(item, f"rep_{rep.when}", rep)
+
+
+def _attach_ui_failure_artifacts(request, context, page) -> None:
+    """失败时自动保存全屏截图 + Playwright Trace Viewer (.zip) 并挂载到 Allure；成功静默丢弃"""
+    rep_call = getattr(request.node, "rep_call", None)
+    if rep_call and rep_call.failed:
+        png = page.screenshot(full_page=True)
+        allure.attach(png, name="UI 失败全屏截图", attachment_type=allure.attachment_type.PNG)
+        TRACES_DIR.mkdir(parents=True, exist_ok=True)
+        trace_file = TRACES_DIR / f"{request.node.name}.zip"
+        context.tracing.stop(path=str(trace_file))
+        allure.attach(
+            trace_file.read_bytes(),
+            name="Playwright Trace 回放包 (.zip)",
+            attachment_type="application/zip",
+            extension="zip",
+        )
+    else:
+        context.tracing.stop()
 
 
 @pytest.fixture(scope="session")
@@ -111,33 +144,64 @@ def cleanup_roles(db: MySQLClient):
         assert leftover is None, f"后置清理失败，测试角色残留: {role_key}"
 
 
-FRONTEND_URL = "http://localhost:5173"
+@pytest.fixture(scope="function")
+def cleanup_dicts(db: MySQLClient, rds: RedisClient):
+    """字典测试级联清理夹具：同步清理 MySQL sys_dict_data / sys_dict_type 与 Redis sys_dict:* 缓存"""
+    created_dict_types = []
+    yield created_dict_types
+
+    for dtype in created_dict_types:
+        db.execute("DELETE FROM sys_dict_data WHERE dict_type = %s", (dtype,))
+        db.execute("DELETE FROM sys_dict_type WHERE dict_type = %s", (dtype,))
+        rds.delete(f"sys_dict:{dtype}")
+
+
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost").rstrip("/")
 
 
 @pytest.fixture(scope="function")
-def admin_page(admin_client: RuoyiClient):
+def authed_page_factory(request):
     """
-    UI + API 混合提速核心夹具：
-    直接复用 admin_client 通过 API + Redis 拿到的 JWT，注入到若依前端 Cookie（Admin-Token），
-    彻底跳过登录页面与图形验证码，直接进入后台业务页面！
+    通用多角色鉴权浏览器工厂（支持任意角色 JWT 注入 + 失败自动截屏 & Trace Viewer 录屏回放）：
+    用法：page = authed_page_factory(some_client.token)
     """
     from playwright.sync_api import sync_playwright
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+    opened = []
+    p = sync_playwright().start()
+    browser = p.chromium.launch(headless=True)
+
+    def _make(token: str):
         context = browser.new_context()
+        context.tracing.start(screenshots=True, snapshots=True, sources=True)
         context.add_cookies(
             [
                 {
                     "name": "Admin-Token",
-                    "value": admin_client.token,
+                    "value": token,
                     "url": FRONTEND_URL,
                 }
             ]
         )
         page = context.new_page()
-        page.set_default_timeout(15000)  # 给 Vite 首次编译留足余量，全程无需 time.sleep
-        yield page
+        page.set_default_timeout(15000)
+        opened.append((context, page))
+        return page
+
+    yield _make
+
+    for context, page in opened:
+        _attach_ui_failure_artifacts(request, context, page)
         context.close()
-        browser.close()
+    browser.close()
+    p.stop()
+
+
+@pytest.fixture(scope="function")
+def admin_page(admin_client: RuoyiClient, authed_page_factory):
+    """
+    UI + API 混合提速核心夹具（复用 authed_page_factory，自带失败 Trace 录屏回放）：
+    直接注入超管 JWT Cookie（Admin-Token），跳过登录页面与图形验证码直达业务页！
+    """
+    return authed_page_factory(admin_client.token)
 

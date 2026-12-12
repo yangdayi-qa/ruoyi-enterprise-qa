@@ -1,0 +1,30 @@
+[
+  {
+    "title": "空用户名应触发非空校验拦截",
+    "override": {
+      "userName": ""
+    },
+    "expected_msg": "用户账号不能为空"
+  },
+  {
+    "title": "超长用户名31字符应触发长度上限拦截",
+    "override": {
+      "userName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "expected_msg": "用户账号长度不能超过30个字符"
+  },
+  {
+    "title": "非法邮箱格式应触发正则校验拦截",
+    "override": {
+      "email": "not-an-email"
+    },
+    "expected_msg": "邮箱格式不正确"
+  },
+  {
+    "title": "超长手机号12位应触发长度校验拦截",
+    "override": {
+      "phonenumber": "138001380009"
+    },
+    "expected_msg": "手机号码长度不能超过11个字符"
+  }
+]

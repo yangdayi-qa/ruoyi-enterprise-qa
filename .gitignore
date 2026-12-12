@@ -4,5 +4,6 @@ __pycache__/
 .pytest_cache/
 reports/
 allure-results/
+traces/
 .DS_Store
 
