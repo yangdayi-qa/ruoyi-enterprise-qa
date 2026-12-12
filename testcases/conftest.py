@@ -1,12 +1,19 @@
 import pytest
 from core.api_client import RuoyiClient
 from core.mysql_client import MySQLClient
+from core.redis_client import RedisClient
 
 
 @pytest.fixture(scope="session")
 def db() -> MySQLClient:
     """全局 MySQL 客户端夹具，用于落库断言与脏数据清理"""
     return MySQLClient()
+
+
+@pytest.fixture(scope="session")
+def rds() -> RedisClient:
+    """全局 Redis 客户端夹具，用于会话 Token 与风控计数双层断言"""
+    return RedisClient()
 
 
 @pytest.fixture(scope="session")
@@ -73,11 +80,35 @@ def cleanup_users(db: MySQLClient):
     yield created_usernames
 
     for username in created_usernames:
+        db.execute(
+            "DELETE FROM sys_user_role WHERE user_id IN (SELECT user_id FROM sys_user WHERE user_name = %s)",
+            (username,),
+        )
         db.execute("DELETE FROM sys_user WHERE user_name = %s", (username,))
         leftover = db.query_one(
             "SELECT user_id FROM sys_user WHERE user_name = %s", (username,)
         )
         assert leftover is None, f"后置清理失败，测试账号残留: {username}"
+
+
+@pytest.fixture(scope="function")
+def cleanup_roles(db: MySQLClient):
+    """
+    角色级联清理夹具：
+    按外键逻辑顺序清理 sys_user_role -> sys_role_menu -> sys_role，确保零残留！
+    """
+    created_role_keys = []
+    yield created_role_keys
+
+    for role_key in created_role_keys:
+        row = db.query_one("SELECT role_id FROM sys_role WHERE role_key = %s", (role_key,))
+        if row:
+            rid = row["role_id"]
+            db.execute("DELETE FROM sys_user_role WHERE role_id = %s", (rid,))
+            db.execute("DELETE FROM sys_role_menu WHERE role_id = %s", (rid,))
+            db.execute("DELETE FROM sys_role WHERE role_id = %s", (rid,))
+        leftover = db.query_one("SELECT role_id FROM sys_role WHERE role_key = %s", (role_key,))
+        assert leftover is None, f"后置清理失败，测试角色残留: {role_key}"
 
 
 FRONTEND_URL = "http://localhost:5173"

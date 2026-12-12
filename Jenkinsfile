@@ -31,7 +31,7 @@ pipeline {
             steps {
                 // TODO 2: 替换为全量并发接口回归命令（跳过 ui 用例、4进程并发、失败重跑2次、输出 allure-results）：
                 // .venv/bin/pytest -m "not ui" -n 4 --reruns 2 --reruns-delay 1 --clean-alluredir --alluredir=allure-results
-                sh '.venv/bin/pytest -m "not ui" -n 4 --reruns 2 --reruns-delay 1 --clean-alluredir --alluredir=allure-results'
+                sh '.venv/bin/pytest -m "not ui" -n 4 -rx --reruns 2 --reruns-delay 1 --clean-alluredir --alluredir=allure-results'
             }
         }
     }
